@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "aurora-planner"
+resolve_s3 = true
+s3_prefix = "aurora-planner"
+region = "us-west-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_NAMED_IAM"
+disable_rollback = true
+resolve_image_repos = true
+
+[default.global.parameters]
+region = "us-west-1"

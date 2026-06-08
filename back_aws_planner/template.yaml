@@ -1,0 +1,259 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Aurora Planner — Serverless backend (7 Lambda Functions + API Gateway)
+
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 256
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        AWS_REGION_OVERRIDE: !Ref AWS::Region
+        TZ: America/Mexico_City
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # IAM Role — shared by all Lambda functions
+  # ---------------------------------------------------------------------------
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: aurora-planner-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AuroraLambdaPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:aurora/production*
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: arn:aws:logs:*:*:*
+
+  # ---------------------------------------------------------------------------
+  # API Gateway REST API
+  # ---------------------------------------------------------------------------
+  AuroraApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: aurora-planner-api
+      StageName: prod
+      Cors:
+        AllowMethods: "'*'"
+        AllowHeaders: "'*'"
+        AllowOrigin: "'*'"
+
+  # ---------------------------------------------------------------------------
+  # Lambda Functions — Authentication
+  # ---------------------------------------------------------------------------
+  RegisterUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /auth/register/
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /auth/register/
+            Method: OPTIONS
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/register_user/Dockerfile
+
+  LoginUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /auth/login/
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /auth/login/
+            Method: OPTIONS
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/login_user/Dockerfile
+
+  ResetPasswordFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /auth/reset-password/
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /auth/reset-password/
+            Method: OPTIONS
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/reset_password/Dockerfile
+
+  # ---------------------------------------------------------------------------
+  # Lambda Functions — Task CRUD
+  # ---------------------------------------------------------------------------
+  CreateTaskFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/
+            Method: OPTIONS
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/create_task/Dockerfile
+
+  GetTasksFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/
+            Method: GET
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/get_tasks/Dockerfile
+
+  GetTaskFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/{task_id}
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/{task_id}
+            Method: OPTIONS
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/get_task/Dockerfile
+
+  DeleteTaskFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/{task_id}
+            Method: DELETE
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/delete_task/Dockerfile
+
+  # ---------------------------------------------------------------------------
+  # Lambda Function — AI Task Creation
+  # ---------------------------------------------------------------------------
+  CreateTaskFromAiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 30
+      MemorySize: 512
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/ai/
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AuroraApi
+            Path: /tasks/ai/
+            Method: OPTIONS
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: lambdas/create_task_from_ai/Dockerfile
+
+# ---------------------------------------------------------------------------
+# Outputs
+# ---------------------------------------------------------------------------
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL (prod stage)
+    Value: !Sub https://${AuroraApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  ApiId:
+    Description: API Gateway REST API ID
+    Value: !Ref AuroraApi

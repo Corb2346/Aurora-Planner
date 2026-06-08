@@ -1,0 +1,6 @@
+sqlalchemy
+pg8000
+bcrypt
+cryptography
+boto3
+pydantic
